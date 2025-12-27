@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xem TKB (Phân loại theo vị trí dấu gạch)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .upload-area { margin-bottom: 20px; padding: 20px; border: 2px dashed #ccc; text-align: center; background: #f9f9f9;}
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; table-layout: fixed; }
+        th, td { border: 1px solid #999; padding: 5px; text-align: center; vertical-align: top; font-size: 13px; }
+        th { background-color: #f0f0f0; height: 40px; }
+        
+        .ca-col { width: 80px; font-weight: bold; background-color: #e8e8e8; vertical-align: middle; }
+        
+        /* Thẻ môn học */
+        .card {
+            border: 1px solid #ccc; background: #fff;
+            padding: 8px; margin-bottom: 5px; border-radius: 4px;
+            text-align: left; box-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+        }
+        .card strong { display: block; color: #000; font-size: 13px; margin-bottom: 4px; line-height: 1.4; }
+        .card span { display: block; color: #666; font-size: 12px; }
+        .error { color: red; margin-top: 10px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>Xem Thời Khóa Biểu</h2>
+    <div class="upload-area">
+        <label>Chọn file Excel (.xls, .xlsx): </label>
+        <input type="file" id="upload" accept=".xlsx, .xls" />
+        <div id="status" class="error"></div>
+    </div>
+
+    <table id="tkbTable">
+        <thead>
+            <tr>
+                <th class="ca-col">Ca</th>
+                <th>Thứ 2</th>
+                <th>Thứ 3</th>
+                <th>Thứ 4</th>
+                <th>Thứ 5</th>
+                <th>Thứ 6</th>
+                <th>Thứ 7</th>
+                <th>CN</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr id="row-Sang">
+                <td class="ca-col">Sáng</td>
+                <td data-thu="2"></td><td data-thu="3"></td><td data-thu="4"></td>
+                <td data-thu="5"></td><td data-thu="6"></td><td data-thu="7"></td><td data-thu="8"></td>
+            </tr>
+            <tr id="row-Chieu">
+                <td class="ca-col">Chiều</td>
+                <td data-thu="2"></td><td data-thu="3"></td><td data-thu="4"></td>
+                <td data-thu="5"></td><td data-thu="6"></td><td data-thu="7"></td><td data-thu="8"></td>
+            </tr>
+            <tr id="row-Toi">
+                <td class="ca-col">Tối</td>
+                <td data-thu="2"></td><td data-thu="3"></td><td data-thu="4"></td>
+                <td data-thu="5"></td><td data-thu="6"></td><td data-thu="7"></td><td data-thu="8"></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <script>
+        document.getElementById('upload').addEventListener('change', handleFile);
+
+        function handleFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const sheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[sheetName];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                processData(jsonData);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function processData(rows) {
+            clearTable();
+            const statusDiv = document.getElementById('status');
+            statusDiv.innerText = "";
+
+            // 1. Tìm dòng tiêu đề
+            let headerRowIndex = -1;
+            let colIndex = { Thu: -1, Tiet: -1, Mon: -1 };
+
+            for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                const rowStr = JSON.stringify(row).toLowerCase();
+                
+                if (rowStr.includes("thứ") && rowStr.includes("tiết") && rowStr.includes("tên môn")) {
+                    headerRowIndex = i;
+                    row.forEach((cell, index) => {
+                        if (!cell) return;
+                        const cellText = cell.toString().toLowerCase().trim();
+                        if (cellText === "thứ") colIndex.Thu = index;
+                        else if (cellText.includes("tiết")) colIndex.Tiet = index;
+                        else if (cellText.includes("tên môn")) colIndex.Mon = index;
+                    });
+                    break;
+                }
+            }
+
+            if (headerRowIndex === -1) {
+                statusDiv.innerText = "Không tìm thấy dòng tiêu đề hợp lệ!";
+                return;
+            }
+
+            // 2. Duyệt dữ liệu
+            for (let i = headerRowIndex + 1; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row || row.length === 0) continue;
+
+                const thu = row[colIndex.Thu];
+                const tiet = row[colIndex.Tiet];
+                const mon = row[colIndex.Mon];
+
+                if (thu && mon && tiet) {
+                    const tietStr = tiet.toString().trim();
+                    
+                    // --- THUẬT TOÁN MỚI: Đếm số dấu gạch ngang ở đầu ---
+                    let dashCount = 0;
+                    for (let char of tietStr) {
+                        if (char === '-' || char === '_') { // Kiểm tra cả gạch ngang và gạch dưới
+                            dashCount++;
+                        } else {
+                            break; // Gặp số thì dừng đếm
+                        }
+                    }
+
+                    let rowId = "";
+                    
+                    // Logic phân loại dựa trên số lượng dấu gạch đầu dòng
+                    if (dashCount < 3) { 
+                        // Ít dấu gạch ở đầu (Ví dụ: "12345----") -> SÁNG
+                        rowId = "row-Sang";
+                    } else if (dashCount >= 3 && dashCount < 8) {
+                        // Khoảng 5 dấu gạch (Ví dụ: "-----67890") -> CHIỀU
+                        rowId = "row-Chieu";
+                    } else if (dashCount >= 8) {
+                        // Nhiều dấu gạch (Ví dụ: "----------12345") -> TỐI
+                        rowId = "row-Toi";
+                    }
+
+                    // --- Hiển thị lên bảng ---
+                    if (rowId) {
+                        // Xử lý hiển thị chuỗi tiết cho gọn (Bỏ dấu gạch ngang đi cho đẹp)
+                        const cleanTiet = tietStr.replace(/-|_/g, ''); 
+
+                        let thuIndex = thu;
+                        if (thu === "CN" || thu === "Chủ Nhật") thuIndex = 8;
+                        
+                        const cell = document.querySelector(`#${rowId} td[data-thu="${thuIndex}"]`);
+                        if (cell) {
+                            cell.innerHTML += `
+                                <div class="card">
+                                    <strong>${mon}</strong>
+                                    <span>Tiết: ${cleanTiet}</span>
+                                </div>
+                            `;
+                        }
+                    }
+                }
+            }
+        }
+
+        function clearTable() {
+            document.querySelectorAll('td[data-thu]').forEach(td => td.innerHTML = '');
+        }
+    </script>
+</body>
+</html>
